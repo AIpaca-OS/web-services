@@ -19,7 +19,7 @@ import java.security.MessageDigest;
  * Billing-only production access guard for the new Platform structure.
  * Its shared preview filter was removed during restructuring.
  *
- * Existing private subscription and plan-management endpoints require the
+ * Private plan-management endpoints require the
  * private preview key until verified driver IAM is available. The public
  * catalog stays read-only and the isolated billing-demo endpoints authenticate
  * using their own per-browser signed tokens.
@@ -71,9 +71,7 @@ public final class BillingPrivateApiAccessFilter extends OncePerRequestFilter {
             return false;
         }
         boolean plans = path.equals("/api/v1/plans") || path.startsWith("/api/v1/plans/");
-        boolean subscriptions = path.equals("/api/v1/subscriptions")
-                || path.startsWith("/api/v1/subscriptions/");
-        if (!plans && !subscriptions) {
+        if (!plans) {
             return false; // Do not interfere with Profiles, Routes, etc.
         }
         return !(plans && "GET".equalsIgnoreCase(method)

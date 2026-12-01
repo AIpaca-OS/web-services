@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -55,6 +56,7 @@ public class SubscriptionsController {
         this.queryService = queryService;
     }
 
+    @PreAuthorize("@billingDriverAccess.isOwner(authentication, #p0.driverId())")
     @PostMapping
     @Operation(summary = "Activate a driver subscription")
     @ApiResponses(value = {
@@ -91,6 +93,7 @@ public class SubscriptionsController {
                 status);
     }
 
+    @PreAuthorize("@billingDriverAccess.isOwner(authentication, #p1.driverId())")
     @PatchMapping("/{subscriptionId}/cancel")
     @Operation(summary = "Cancel an active driver subscription")
     public ResponseEntity<?> cancel(
@@ -110,6 +113,7 @@ public class SubscriptionsController {
                 HttpStatus.OK);
     }
 
+    @PreAuthorize("@billingDriverAccess.isOwner(authentication, #p1.driverId())")
     @PatchMapping("/{subscriptionId}/plan")
     @Operation(summary = "Change the plan of an active subscription")
     public ResponseEntity<?> changePlan(
@@ -131,6 +135,7 @@ public class SubscriptionsController {
                 HttpStatus.OK);
     }
 
+    @PreAuthorize("@billingDriverAccess.isOwner(authentication, #p1.driverId())")
     @PatchMapping("/{subscriptionId}/status")
     @Operation(summary = "Pause or resume a driver subscription")
     public ResponseEntity<?> changeStatus(
@@ -153,6 +158,7 @@ public class SubscriptionsController {
     }
 
 
+    @PreAuthorize("@billingDriverAccess.isOwner(authentication, #p0)")
     @GetMapping
     @Operation(summary = "Get subscriptions by driver ID")
     @ApiResponses(value = {

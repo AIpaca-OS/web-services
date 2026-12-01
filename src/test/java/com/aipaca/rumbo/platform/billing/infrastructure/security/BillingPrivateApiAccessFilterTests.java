@@ -30,22 +30,22 @@ class BillingPrivateApiAccessFilterTests {
     }
 
     @Test
-    void allPrivateSubscriptionOperationsNeedKey() throws Exception {
+    void subscriptionOperationsAreDelegatedToIam() throws Exception {
         var guard = new BillingPrivateApiAccessFilter("private-test-secret");
         for (var method : new String[]{"GET", "POST", "PATCH"}) {
             var continued = new AtomicBoolean();
             var response = call(guard, method, "/api/v1/subscriptions",
                     null, continued);
-            assertFalse(continued.get());
-            assertEquals(401, response.getStatus());
+            assertTrue(continued.get());
+            assertEquals(200, response.getStatus());
         }
     }
 
     @Test
-    void validKeyAllowsPrivateSubscriptionRequest() throws Exception {
+    void validKeyAllowsPrivatePlanCreation() throws Exception {
         var continued = new AtomicBoolean();
         var response = call(new BillingPrivateApiAccessFilter("private-test-secret"),
-                "PATCH", "/api/v1/subscriptions/1/cancel",
+                "POST", "/api/v1/plans",
                 "private-test-secret", continued);
         assertTrue(continued.get());
         assertEquals(200, response.getStatus());
@@ -55,7 +55,7 @@ class BillingPrivateApiAccessFilterTests {
     void missingSecretFailsClosed() throws Exception {
         var continued = new AtomicBoolean();
         var response = call(new BillingPrivateApiAccessFilter(""),
-                "POST", "/api/v1/subscriptions", null, continued);
+                "POST", "/api/v1/plans", null, continued);
         assertFalse(continued.get());
         assertEquals(503, response.getStatus());
     }
