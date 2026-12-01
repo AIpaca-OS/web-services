@@ -7,6 +7,7 @@ import com.aipaca.rumbo.platform.trips.domain.repositories.TripRepository;
 import com.aipaca.rumbo.platform.trips.infrastructure.persistence.jpa.assemblers.TripPersistenceAssembler;
 import com.aipaca.rumbo.platform.trips.infrastructure.persistence.jpa.repositories.TripPersistenceRepository;
 import org.springframework.stereotype.Repository;
+import com.aipaca.rumbo.platform.shared.infrastructure.events.DomainEventPublisher;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -19,9 +20,13 @@ import java.util.Optional;
 public class TripRepositoryImpl implements TripRepository {
 
     private final TripPersistenceRepository tripPersistenceRepository;
+    private final DomainEventPublisher domainEventPublisher;
 
-    public TripRepositoryImpl(TripPersistenceRepository tripPersistenceRepository) {
+    public TripRepositoryImpl(
+            TripPersistenceRepository tripPersistenceRepository,
+            DomainEventPublisher domainEventPublisher) {
         this.tripPersistenceRepository = tripPersistenceRepository;
+        this.domainEventPublisher = domainEventPublisher;
     }
 
     @Override
@@ -43,8 +48,21 @@ public class TripRepositoryImpl implements TripRepository {
 
     @Override
     public Trip save(Trip trip) {
-        var savedEntity = tripPersistenceRepository.save(TripPersistenceAssembler.toPersistenceFromDomain(trip));
-        return TripPersistenceAssembler.toDomainFromPersistence(savedEntity);
+        boolean newTrip = trip.getId() == null;
+
+        var savedEntity = tripPersistenceRepository.save(
+                TripPersistenceAssembler.toPersistenceFromDomain(trip));
+
+        var savedTrip = TripPersistenceAssembler.toDomainFromPersistence(savedEntity);
+
+        if (newTrip) {
+            savedTrip.registerPlannedEvent();
+            domainEventPublisher.publishAndClearEvents(savedTrip);
+        } else {
+            domainEventPublisher.publishAndClearEvents(trip);
+        }
+
+        return savedTrip;
     }
 
     @Override

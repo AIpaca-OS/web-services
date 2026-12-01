@@ -10,6 +10,7 @@ import com.aipaca.rumbo.platform.trips.domain.model.valueobjects.TripStatus;
 import com.aipaca.rumbo.platform.trips.domain.model.valueobjects.VehicleId;
 import com.aipaca.rumbo.platform.shared.domain.model.aggregates.AbstractDomainAggregateRoot;
 import lombok.Getter;
+import com.aipaca.rumbo.platform.shared.domain.model.events.TripJourneyEvent;
 
 import java.time.LocalDate;
 import java.util.*;
@@ -85,19 +86,39 @@ public class Trip extends AbstractDomainAggregateRoot<Trip> {
     public void markStudentAbsent(StudentId studentId) {
         if (status != TripStatus.SCHEDULED && status != TripStatus.IN_PROGRESS)
             throw new IllegalArgumentException("Trip is no longer accepting absences");
-        requiredPassenger(studentId).markAbsent();
+        var passenger = requiredPassenger(studentId);
+        boolean changed = !passenger.isAbsent();
+        passenger.markAbsent();
+
+        if (changed) {
+            registerJourneyEvent(
+                    TripJourneyEvent.Kind.ABSENT,
+                    List.of(passenger.getStudentIdValue()));
+        }
     }
 
     public void start() {
         if (status != TripStatus.SCHEDULED) throw new IllegalArgumentException("Trip cannot be started");
         status = TripStatus.IN_PROGRESS;
+        registerJourneyEvent(
+                TripJourneyEvent.Kind.TRIP_STARTED,
+                studentIds());
     }
 
     public void serveStop(Long stopId) {
         if (status != TripStatus.IN_PROGRESS) throw new IllegalArgumentException("Trip is not in progress");
         var atStop = passengers.stream().filter(passenger -> passenger.getStopId().equals(stopId)).toList();
         if (atStop.isEmpty()) throw new IllegalArgumentException("Stop is not on trip");
+        var affectedStudents = atStop.stream()
+                .filter(passenger -> !passenger.isStopServed() && !passenger.isAbsent())
+                .map(TripPassenger::getStudentIdValue)
+                .toList();
+
         atStop.forEach(TripPassenger::markStopServed);
+
+        registerJourneyEvent(
+                TripJourneyEvent.Kind.STOP_SERVED,
+                affectedStudents);
     }
 
     /**
@@ -106,7 +127,12 @@ public class Trip extends AbstractDomainAggregateRoot<Trip> {
     public void confirmStudentArrival(StudentId studentId) {
         if (status != TripStatus.IN_PROGRESS)
             throw new IllegalArgumentException("Arrival can only be confirmed during an active trip");
-        requiredPassenger(studentId).confirmArrival();
+        var passenger = requiredPassenger(studentId);
+        passenger.confirmArrival();
+
+        registerJourneyEvent(
+                TripJourneyEvent.Kind.STUDENT_ARRIVED,
+                List.of(passenger.getStudentIdValue()));
     }
 
     public void cancel(String reason) {
@@ -115,11 +141,44 @@ public class Trip extends AbstractDomainAggregateRoot<Trip> {
         if (reason == null || reason.isBlank()) throw new IllegalArgumentException("Cancellation reason is required");
         cancelReason = reason.trim();
         status = TripStatus.CANCELLED;
+        registerJourneyEvent(
+                TripJourneyEvent.Kind.TRIP_CANCELLED,
+                studentIds());
     }
 
     public void complete() {
         if (status != TripStatus.IN_PROGRESS) throw new IllegalArgumentException("Trip is not in progress");
         status = TripStatus.COMPLETED;
+        registerJourneyEvent(
+                TripJourneyEvent.Kind.TRIP_COMPLETED,
+                studentIds());
+    }
+
+    public void registerPlannedEvent() {
+        registerJourneyEvent(
+                TripJourneyEvent.Kind.TRIP_PLANNED,
+                studentIds());
+    }
+
+    private List<Long> studentIds() {
+        return passengers.stream()
+                .map(TripPassenger::getStudentIdValue)
+                .distinct()
+                .toList();
+    }
+
+    private void registerJourneyEvent(
+            TripJourneyEvent.Kind kind,
+            List<Long> students) {
+
+        if (id != null && !students.isEmpty()) {
+            registerDomainEvent(new TripJourneyEvent(
+                    id,
+                    getRouteIdValue(),
+                    serviceDate,
+                    kind,
+                    students));
+        }
     }
 
     public Long getRouteIdValue() {

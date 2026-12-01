@@ -16,6 +16,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.core.Authentication;
+import com.aipaca.rumbo.platform.notifications.application.internal.commandservices.RouteNoticeCommandService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -43,6 +45,7 @@ import java.util.List;
 public class NotificationsController {
     private final NotificationCommandService notificationCommandService;
     private final NotificationQueryService notificationQueryService;
+    private final RouteNoticeCommandService routeNoticeCommandService;
 
     /**
      * Constructor
@@ -51,9 +54,11 @@ public class NotificationsController {
      * @param notificationQueryService   The {@link NotificationQueryService} instance
      */
     public NotificationsController(NotificationCommandService notificationCommandService,
-                                   NotificationQueryService notificationQueryService) {
+                                   NotificationQueryService notificationQueryService,
+                                   RouteNoticeCommandService routeNoticeCommandService) {
         this.notificationCommandService = notificationCommandService;
         this.notificationQueryService = notificationQueryService;
+        this.routeNoticeCommandService = routeNoticeCommandService;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -63,9 +68,35 @@ public class NotificationsController {
                     content = @Content(schema = @Schema(implementation = NotificationResource.class))),
             @ApiResponse(responseCode = "400", description = "Invalid input data")
     })
-    public ResponseEntity<?> createNotification(@Valid @RequestBody CreateNotificationResource resource) {
-        var command = CreateNotificationCommandFromResourceAssembler.toCommandFromResource(resource);
-        return toNotificationResponse(notificationCommandService.handle(command), HttpStatus.CREATED);
+    public ResponseEntity<?> createNotification(
+            @Valid @RequestBody CreateNotificationResource resource,
+            Authentication authentication) {
+
+        var command = CreateNotificationCommandFromResourceAssembler
+                .toCommandFromResource(resource);
+
+        if (command.routeId() != null
+                && command.studentId() == null
+                && command.recipientProfileId() == null) {
+
+            if (authentication == null
+                    || authentication.getAuthorities().stream()
+                    .noneMatch(role ->
+                            "ROLE_DRIVER".equals(role.getAuthority()))) {
+
+                return ResponseEntity.status(
+                        HttpStatus.FORBIDDEN).build();
+            }
+
+            return toNotificationResponse(
+                    routeNoticeCommandService.handle(
+                            command, authentication.getName()),
+                    HttpStatus.CREATED);
+        }
+
+        return toNotificationResponse(
+                notificationCommandService.handle(command),
+                HttpStatus.CREATED);
     }
 
     @GetMapping
