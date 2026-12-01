@@ -3,6 +3,7 @@ package com.aipaca.rumbo.platform.iam.infrastructure.authorization.sfs.configura
 import com.aipaca.rumbo.platform.iam.infrastructure.authorization.sfs.pipeline.BearerAuthorizationRequestFilter;
 import com.aipaca.rumbo.platform.iam.infrastructure.hashing.bcrypt.BCryptHashingService;
 import com.aipaca.rumbo.platform.iam.infrastructure.tokens.jwt.BearerTokenService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -33,6 +34,13 @@ import java.util.List;
 @Configuration
 @EnableMethodSecurity
 public class WebSecurityConfiguration {
+
+    @Value("${RUMBO_ALLOWED_ORIGINS:https://aipaca-os.github.io,http://localhost:4200,http://127.0.0.1:4200}")
+    private String[] allowedOrigins = {
+        "https://aipaca-os.github.io",
+        "http://localhost:4200",
+        "http://127.0.0.1:4200"
+    };
 
     private final UserDetailsService userDetailsService;
 
@@ -94,7 +102,7 @@ public class WebSecurityConfiguration {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.cors(configurer -> configurer.configurationSource(_ -> {
             var cors = new CorsConfiguration();
-            cors.setAllowedOrigins(List.of("*"));
+            cors.setAllowedOrigins(List.of(allowedOrigins));
             cors.setAllowedMethods(
                     List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
             );

@@ -23,6 +23,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -65,6 +66,7 @@ public class DelaysController {
                     content = @Content(schema = @Schema(implementation = DelayResource.class))),
             @ApiResponse(responseCode = "400", description = "Invalid input data")
     })
+    @PreAuthorize("@incidentAuthorization.canReport(authentication, #p0.tripId(), #p0.reportedByProfileId(), null)")
     public ResponseEntity<?> reportDelay(@Valid @RequestBody ReportDelayResource resource) {
         var command = ReportDelayCommandFromResourceAssembler.toCommandFromResource(resource);
         return toDelayResponse(delayCommandService.handle(command));
@@ -82,6 +84,7 @@ public class DelaysController {
             @ApiResponse(responseCode = "200", description = "Delays found",
                     content = @Content(schema = @Schema(implementation = DelayResource.class)))
     })
+    @PreAuthorize("@incidentAuthorization.canReadTrip(authentication, #p0)")
     public ResponseEntity<List<DelayResource>> getDelaysByTripId(
             @RequestParam @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId) {
         var delays = delayQueryService.handle(new GetAllDelaysByTripIdQuery(tripId));
@@ -101,6 +104,7 @@ public class DelaysController {
                     content = @Content(schema = @Schema(implementation = DelayResource.class))),
             @ApiResponse(responseCode = "404", description = "Delay not found")
     })
+    @PreAuthorize("@incidentAuthorization.canReadDelay(authentication, #p0)")
     public ResponseEntity<?> getDelayById(
             @PathVariable @Parameter(description = "Delay unique identifier", example = "1", required = true) Long delayId) {
         var delay = delayQueryService.handle(new GetDelayByIdQuery(delayId));
@@ -127,6 +131,7 @@ public class DelaysController {
             @ApiResponse(responseCode = "404", description = "Delay not found"),
             @ApiResponse(responseCode = "422", description = "The delay was already updated")
     })
+    @PreAuthorize("@incidentAuthorization.canUpdateDelay(authentication, #p0, #p1.reportedByProfileId())")
     public ResponseEntity<?> updateDelay(
             @PathVariable @Parameter(description = "Delay unique identifier", example = "1", required = true) Long delayId,
             @Valid @RequestBody UpdateDelayResource resource) {

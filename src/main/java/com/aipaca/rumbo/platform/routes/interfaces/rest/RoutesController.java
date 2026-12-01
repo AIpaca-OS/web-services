@@ -24,6 +24,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import com.aipaca.rumbo.platform.routes.infrastructure.security.RouteAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -41,6 +44,7 @@ import java.util.List;
 public class RoutesController {
     private final RouteCommandService routeCommandService;
     private final RouteQueryService routeQueryService;
+    private final RouteAccess routeAccess;
 
     /**
      * Constructor
@@ -48,9 +52,10 @@ public class RoutesController {
      * @param routeCommandService The {@link RouteCommandService} instance
      * @param routeQueryService   The {@link RouteQueryService} instance
      */
-    public RoutesController(RouteCommandService routeCommandService, RouteQueryService routeQueryService) {
+    public RoutesController(RouteCommandService routeCommandService, RouteQueryService routeQueryService, RouteAccess routeAccess) {
         this.routeCommandService = routeCommandService;
         this.routeQueryService = routeQueryService;
+        this.routeAccess = routeAccess;
     }
 
     /**
@@ -66,6 +71,7 @@ public class RoutesController {
                     content = @Content(schema = @Schema(implementation = RouteResource.class))),
             @ApiResponse(responseCode = "400", description = "Invalid input data")
     })
+    @PreAuthorize("hasRole('DRIVER') and @rumboActor.ownsDriver(authentication, #p0.driverProfileId()) and @routeAccess.canUseVehicle(authentication, #p0.vehicleId())")
     public ResponseEntity<?> createRoute(@Valid @RequestBody CreateRouteResource resource) {
         var createRouteCommand = CreateRouteCommandFromResourceAssembler.toCommandFromResource(resource);
         return toRouteResponse(routeCommandService.handle(createRouteCommand), HttpStatus.CREATED);
@@ -83,14 +89,15 @@ public class RoutesController {
             @ApiResponse(responseCode = "200", description = "Routes found",
                     content = @Content(schema = @Schema(implementation = RouteResource.class)))
     })
+    @PreAuthorize("hasAnyRole('DRIVER','TUTOR')")
     public ResponseEntity<List<RouteResource>> getAllRoutes(
             @RequestParam(required = false)
             @Parameter(description = "Driver profile unique identifier; when present, only the routes of that driver", example = "2")
-            Long driverProfileId) {
+            Long driverProfileId, Authentication authentication) {
         var routes = driverProfileId == null
                 ? routeQueryService.handle(new GetAllRoutesQuery())
                 : routeQueryService.handle(new GetAllRoutesByDriverProfileIdQuery(driverProfileId));
-        return ResponseEntity.ok(routes.stream().map(RouteResourceFromEntityAssembler::toResourceFromEntity).toList());
+        return ResponseEntity.ok(routes.stream().filter(route -> routeAccess.canRead(authentication, route)).map(route -> RouteResourceFromEntityAssembler.toResourceFromEntity(route, id -> routeAccess.canSeeStudent(authentication, route, id), !routeAccess.isDriverOwner(authentication, route))).toList());
     }
 
     /**
@@ -106,14 +113,15 @@ public class RoutesController {
                     content = @Content(schema = @Schema(implementation = RouteResource.class))),
             @ApiResponse(responseCode = "404", description = "Route not found")
     })
+    @PreAuthorize("@routeAccess.canReadById(authentication, #p0)")
     public ResponseEntity<?> getRouteById(
-            @PathVariable @Parameter(description = "Route unique identifier", example = "1", required = true) Long routeId) {
+            @PathVariable @Parameter(description = "Route unique identifier", example = "1", required = true) Long routeId, Authentication authentication) {
         var route = routeQueryService.handle(new GetRouteByIdQuery(routeId));
         if (route.isEmpty()) {
             var error = ApplicationError.notFound("Route", routeId.toString());
             return ProblemDetailFromApplicationErrorAssembler.toResponseFromApplicationError(error);
         }
-        return ResponseEntity.ok(RouteResourceFromEntityAssembler.toResourceFromEntity(route.get()));
+        return ResponseEntity.ok(RouteResourceFromEntityAssembler.toResourceFromEntity(route.get(), id -> routeAccess.canSeeStudent(authentication, route.get(), id), !routeAccess.isDriverOwner(authentication, route.get())));
     }
 
     /**
@@ -132,6 +140,7 @@ public class RoutesController {
             @ApiResponse(responseCode = "404", description = "Route not found"),
             @ApiResponse(responseCode = "422", description = "Business rule violation")
     })
+    @PreAuthorize("hasRole('DRIVER') and @routeAccess.isOwner(authentication, #p0) and @routeAccess.canUseVehicle(authentication, #p1.vehicleId())")
     public ResponseEntity<?> updateRoute(
             @PathVariable @Parameter(description = "Route unique identifier", example = "1", required = true) Long routeId,
             @Valid @RequestBody UpdateRouteResource resource) {
@@ -155,6 +164,7 @@ public class RoutesController {
             @ApiResponse(responseCode = "404", description = "Route not found"),
             @ApiResponse(responseCode = "422", description = "Business rule violation")
     })
+    @PreAuthorize("hasRole('DRIVER') and @routeAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> updateRouteSchedule(
             @PathVariable @Parameter(description = "Route unique identifier", example = "1", required = true) Long routeId,
             @Valid @RequestBody UpdateRouteScheduleResource resource) {
@@ -179,6 +189,7 @@ public class RoutesController {
             @ApiResponse(responseCode = "409", description = "Route already published"),
             @ApiResponse(responseCode = "422", description = "Route incomplete")
     })
+    @PreAuthorize("hasRole('DRIVER') and @routeAccess.canPublish(authentication, #p0)")
     public ResponseEntity<?> updateRouteStatus(
             @PathVariable @Parameter(description = "Route unique identifier", example = "1", required = true) Long routeId,
             @Valid @RequestBody UpdateRouteStatusResource resource) {
@@ -201,6 +212,7 @@ public class RoutesController {
             @ApiResponse(responseCode = "200", description = "Route deleted"),
             @ApiResponse(responseCode = "404", description = "Route not found")
     })
+    @PreAuthorize("hasRole('DRIVER') and @routeAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> deleteRoute(
             @PathVariable @Parameter(description = "Route unique identifier", example = "1", required = true) Long routeId) {
         var result = routeCommandService.handle(new DeleteRouteCommand(routeId))

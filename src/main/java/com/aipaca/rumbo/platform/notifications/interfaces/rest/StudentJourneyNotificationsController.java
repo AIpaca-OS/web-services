@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -54,6 +55,7 @@ public class StudentJourneyNotificationsController {
             @ApiResponse(responseCode = "400", description = "Invalid input data"),
             @ApiResponse(responseCode = "409", description = "The student already has this notification for the trip")
     })
+    @PreAuthorize("denyAll()")
     public ResponseEntity<?> createStudentJourneyNotification(@Valid @RequestBody CreateStudentJourneyNotificationResource resource) {
         var command = CreateStudentJourneyNotificationCommandFromResourceAssembler.toCommandFromResource(resource);
         var result = notificationCommandService.handle(command)

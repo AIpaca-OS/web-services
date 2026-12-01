@@ -24,6 +24,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -67,6 +68,7 @@ public class RouteAssignmentsController {
                     content = @Content(schema = @Schema(implementation = RouteAssignmentResource.class))),
             @ApiResponse(responseCode = "404", description = "Route not found")
     })
+    @PreAuthorize("@routeAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> getRouteAssignments(
             @PathVariable @Parameter(description = "Route unique identifier", example = "1", required = true) Long routeId) {
         var route = routeQueryService.handle(new GetRouteByIdQuery(routeId));
@@ -95,6 +97,7 @@ public class RouteAssignmentsController {
             @ApiResponse(responseCode = "409", description = "Student already assigned"),
             @ApiResponse(responseCode = "422", description = "Business rule violation")
     })
+    @PreAuthorize("hasRole('DRIVER') and @routeAccess.canAssignStudent(authentication, #p0, #p1.studentId())")
     public ResponseEntity<?> assignStudent(
             @PathVariable @Parameter(description = "Route unique identifier", example = "1", required = true) Long routeId,
             @Valid @RequestBody AssignStudentResource resource) {
@@ -124,6 +127,7 @@ public class RouteAssignmentsController {
             @ApiResponse(responseCode = "404", description = "Route not found"),
             @ApiResponse(responseCode = "422", description = "Business rule violation")
     })
+    @PreAuthorize("hasRole('DRIVER') and @routeAccess.canReplaceAssignments(authentication, #p0, #p1.![studentId()])")
     public ResponseEntity<?> replaceRouteAssignments(
             @PathVariable @Parameter(description = "Route unique identifier", example = "1", required = true) Long routeId,
             @RequestBody List<@Valid AssignStudentResource> resources) {

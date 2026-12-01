@@ -26,6 +26,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -64,6 +65,7 @@ public class VehiclesController {
             @ApiResponse(responseCode = "400", description = "Invalid input data"),
             @ApiResponse(responseCode = "409", description = "License plate already registered")
     })
+    @PreAuthorize("hasRole('DRIVER') and @rumboActor.ownsDriver(authentication, #p0.driverProfileId())")
     public ResponseEntity<?> createVehicle(@Valid @RequestBody CreateVehicleResource resource) {
         var command = CreateVehicleCommandFromResourceAssembler.toCommandFromResource(resource);
         return toVehicleResponse(vehicleCommandService.handle(command), HttpStatus.CREATED);
@@ -75,6 +77,7 @@ public class VehiclesController {
             @ApiResponse(responseCode = "200", description = "Vehicles found",
                     content = @Content(schema = @Schema(implementation = VehicleResource.class)))
     })
+    @PreAuthorize("hasRole('DRIVER') and @rumboActor.ownsDriver(authentication, #p0)")
     public ResponseEntity<List<VehicleResource>> getAllVehicles(
             @RequestParam(required = false)
             @Parameter(description = "Driver profile unique identifier; when present, only the vehicles of that driver", example = "2")
@@ -92,6 +95,7 @@ public class VehiclesController {
                     content = @Content(schema = @Schema(implementation = VehicleResource.class))),
             @ApiResponse(responseCode = "404", description = "Vehicle not found")
     })
+    @PreAuthorize("hasRole('DRIVER') and @vehicleAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> getVehicleById(
             @PathVariable @Parameter(description = "Vehicle unique identifier", example = "1", required = true) Long vehicleId) {
         var vehicle = vehicleQueryService.handle(new GetVehicleByIdQuery(vehicleId));
@@ -111,6 +115,7 @@ public class VehiclesController {
             @ApiResponse(responseCode = "404", description = "Vehicle not found"),
             @ApiResponse(responseCode = "409", description = "License plate already registered")
     })
+    @PreAuthorize("hasRole('DRIVER') and @vehicleAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> updateVehicle(
             @PathVariable @Parameter(description = "Vehicle unique identifier", example = "1", required = true) Long vehicleId,
             @Valid @RequestBody UpdateVehicleResource resource) {
@@ -124,6 +129,7 @@ public class VehiclesController {
             @ApiResponse(responseCode = "200", description = "Vehicle deleted"),
             @ApiResponse(responseCode = "404", description = "Vehicle not found")
     })
+    @PreAuthorize("hasRole('DRIVER') and @vehicleAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> deleteVehicle(
             @PathVariable @Parameter(description = "Vehicle unique identifier", example = "1", required = true) Long vehicleId) {
         var result = vehicleCommandService.handle(new DeleteVehicleCommand(vehicleId))

@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -106,6 +107,7 @@ public class UsersController {
             @ApiResponse(responseCode = "401", description = "Unauthorized - JWT token required or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden - Insufficient permissions")
     })
+    @PreAuthorize("denyAll()")
     public ResponseEntity<List<UserResource>> getAllUsers() {
         var getAllUsersQuery = new GetAllUsersQuery();
         var users = userQueryService.handle(getAllUsersQuery);
@@ -136,6 +138,7 @@ public class UsersController {
             @ApiResponse(responseCode = "403", description = "Forbidden - Insufficient permissions"),
             @ApiResponse(responseCode = "404", description = "User not found")
     })
+    @PreAuthorize("@rumboActor.ownsAccount(authentication, #p0)")
     public ResponseEntity<UserResource> getUserById(
             @PathVariable
             @Parameter(

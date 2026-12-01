@@ -28,6 +28,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -74,6 +75,7 @@ public class ServiceEnrollmentsController {
             @ApiResponse(responseCode = "409", description = "A pending or accepted enrollment already exists"),
             @ApiResponse(responseCode = "422", description = "The requester is not an authorized tutor of an active student")
     })
+    @PreAuthorize("hasRole('TUTOR') and @studentAccess.isTutor(authentication, #p0.studentId()) and @rumboActor.ownsProfile(authentication, #p0.requestedByProfileId())")
     public ResponseEntity<?> requestServiceEnrollment(@Valid @RequestBody RequestEnrollmentResource resource) {
         var command = RequestServiceEnrollmentCommandFromResourceAssembler.toCommandFromResource(resource);
         return toEnrollmentResponse(serviceEnrollmentCommandService.handle(command), HttpStatus.CREATED);
@@ -115,6 +117,7 @@ public class ServiceEnrollmentsController {
             @ApiResponse(responseCode = "200", description = "Enrollments found",
                     content = @Content(schema = @Schema(implementation = ServiceEnrollmentResource.class)))
     })
+    @PreAuthorize("hasRole('DRIVER') and @rumboActor.ownsDriver(authentication, #p0)")
     public ResponseEntity<List<ServiceEnrollmentResource>> getServiceEnrollmentsByDriverProfileId(
             @PathVariable @Parameter(description = "Driver profile unique identifier", example = "3", required = true)
             Long driverProfileId) {
@@ -135,6 +138,7 @@ public class ServiceEnrollmentsController {
             @ApiResponse(responseCode = "200", description = "Students found",
                     content = @Content(schema = @Schema(implementation = DriverStudentResource.class)))
     })
+    @PreAuthorize("hasRole('DRIVER') and @rumboActor.ownsDriver(authentication, #p0)")
     public ResponseEntity<List<DriverStudentResource>> getStudentsByDriverProfileId(
             @PathVariable @Parameter(description = "Driver profile unique identifier", example = "3", required = true)
             Long driverProfileId) {
@@ -155,6 +159,7 @@ public class ServiceEnrollmentsController {
             @ApiResponse(responseCode = "200", description = "Enrollments found",
                     content = @Content(schema = @Schema(implementation = ServiceEnrollmentResource.class)))
     })
+    @PreAuthorize("hasRole('TUTOR') and @studentAccess.isTutor(authentication, #p0)")
     public ResponseEntity<List<ServiceEnrollmentResource>> getServiceEnrollmentsByStudentId(
             @PathVariable @Parameter(description = "Student unique identifier", example = "1", required = true)
             Long studentId) {
@@ -179,6 +184,7 @@ public class ServiceEnrollmentsController {
             @ApiResponse(responseCode = "409", description = "The driver does not match the enrollment"),
             @ApiResponse(responseCode = "422", description = "The enrollment is not pending")
     })
+    @PreAuthorize("hasRole('DRIVER') and @rumboActor.ownsDriver(authentication, #p1)")
     public ResponseEntity<?> acceptServiceEnrollment(
             @PathVariable @Parameter(description = "Enrollment unique identifier", example = "1", required = true)
             Long enrollmentId,
@@ -203,6 +209,7 @@ public class ServiceEnrollmentsController {
             @ApiResponse(responseCode = "404", description = "Enrollment not found"),
             @ApiResponse(responseCode = "422", description = "The cancellation is not allowed")
     })
+    @PreAuthorize("@rumboActor.ownsProfile(authentication, #p1)")
     public ResponseEntity<?> cancelServiceEnrollment(
             @PathVariable @Parameter(description = "Enrollment unique identifier", example = "1", required = true)
             Long enrollmentId,
@@ -227,6 +234,7 @@ public class ServiceEnrollmentsController {
             @ApiResponse(responseCode = "404", description = "Enrollment or profile not found"),
             @ApiResponse(responseCode = "422", description = "The termination is not allowed")
     })
+    @PreAuthorize("@rumboActor.ownsProfile(authentication, #p1)")
     public ResponseEntity<?> endServiceEnrollment(
             @PathVariable @Parameter(description = "Enrollment unique identifier", example = "1", required = true)
             Long enrollmentId,

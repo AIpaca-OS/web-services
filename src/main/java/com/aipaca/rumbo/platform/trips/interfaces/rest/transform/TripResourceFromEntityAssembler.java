@@ -15,7 +15,13 @@ public class TripResourceFromEntityAssembler {
      * @return The {@link TripResource} resource.
      */
     public static TripResource toResourceFromEntity(Trip entity) {
+        return toResourceFromEntity(entity, id -> true);
+    }
+
+    public static TripResource toResourceFromEntity(
+            Trip entity, java.util.function.Predicate<Long> visibleStudent) {
         var passengers = entity.getPassengers().stream()
+                .filter(passenger -> visibleStudent.test(passenger.getStudentIdValue()))
                 .map(passenger -> new TripPassengerResource(passenger.getStudentIdValue(), passenger.getStopId(),
                         passenger.getStopPosition(), passenger.getStopAddress(), passenger.isAbsent(),
                         passenger.isStopServed(), passenger.isArrived()))

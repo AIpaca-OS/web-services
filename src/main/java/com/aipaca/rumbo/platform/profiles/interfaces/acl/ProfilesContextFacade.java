@@ -9,6 +9,7 @@ import com.aipaca.rumbo.platform.profiles.domain.model.queries.GetProfileByAccou
 import com.aipaca.rumbo.platform.profiles.domain.model.valueobjects.ProfileType;
 import com.aipaca.rumbo.platform.shared.application.acl.AuthorizedTutors;
 import com.aipaca.rumbo.platform.shared.application.acl.DriverIdentity;
+import com.aipaca.rumbo.platform.shared.application.acl.ProfileIdentity;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -16,7 +17,7 @@ import java.util.Optional;
 
 @Service
 public class ProfilesContextFacade
-        implements AuthorizedTutors, DriverIdentity {
+        implements AuthorizedTutors, DriverIdentity, ProfileIdentity {
 
     private final StudentQueryService studentQueryService;
     private final ProfileQueryService profileQueryService;
@@ -45,6 +46,13 @@ public class ProfilesContextFacade
                 new GetProfileByAccountIdQuery(accountId))
                 .filter(profile ->
                         profile.getProfileType() == ProfileType.DRIVER)
+                .map(Profile::getId);
+    }
+
+    @Override
+    public Optional<Long> findProfileId(Long accountId) {
+        return profileQueryService.handle(
+                new GetProfileByAccountIdQuery(accountId))
                 .map(Profile::getId);
     }
 }

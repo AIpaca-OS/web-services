@@ -23,6 +23,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -64,6 +65,7 @@ public class ProfilesController {
             @ApiResponse(responseCode = "400", description = "Invalid input data"),
             @ApiResponse(responseCode = "409", description = "Conflict - the account already has a profile")
     })
+    @PreAuthorize("@rumboActor.ownsAccount(authentication, #p0.accountId()) and hasAuthority('ROLE_' + #p0.profileType().name())")
     public ResponseEntity<?> createProfile(@Valid @RequestBody CreateProfileResource resource) {
         var createProfileCommand = CreateProfileCommandFromResourceAssembler.toCommandFromResource(resource);
         return toProfileResponse(profileCommandService.handle(createProfileCommand), HttpStatus.CREATED);
@@ -82,6 +84,7 @@ public class ProfilesController {
                     content = @Content(schema = @Schema(implementation = ProfileResource.class))),
             @ApiResponse(responseCode = "404", description = "Profile not found")
     })
+    @PreAuthorize("@rumboActor.ownsProfile(authentication, #p0)")
     public ResponseEntity<?> getProfileById(
             @PathVariable @Parameter(description = "Profile unique identifier", example = "1", required = true)
             Long profileId) {
@@ -106,6 +109,7 @@ public class ProfilesController {
                     content = @Content(schema = @Schema(implementation = ProfileResource.class))),
             @ApiResponse(responseCode = "404", description = "Profile not found")
     })
+    @PreAuthorize("@rumboActor.ownsAccount(authentication, #p0)")
     public ResponseEntity<?> getProfileByAccountId(
             @PathVariable @Parameter(description = "Account unique identifier", example = "1", required = true)
             Long accountId) {
@@ -132,6 +136,7 @@ public class ProfilesController {
             @ApiResponse(responseCode = "400", description = "Invalid input data"),
             @ApiResponse(responseCode = "404", description = "Profile not found")
     })
+    @PreAuthorize("@rumboActor.ownsProfile(authentication, #p0)")
     public ResponseEntity<?> updateProfileContact(
             @PathVariable @Parameter(description = "Profile unique identifier", example = "1", required = true)
             Long profileId,

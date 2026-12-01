@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import com.aipaca.rumbo.platform.notifications.application.internal.commandservices.RouteNoticeCommandService;
 import org.springframework.http.HttpStatus;
@@ -68,6 +69,7 @@ public class NotificationsController {
                     content = @Content(schema = @Schema(implementation = NotificationResource.class))),
             @ApiResponse(responseCode = "400", description = "Invalid input data")
     })
+    @PreAuthorize("hasRole('DRIVER') and #p0.routeId() != null and #p0.studentId() == null and #p0.recipientProfileId() == null")
     public ResponseEntity<?> createNotification(
             @Valid @RequestBody CreateNotificationResource resource,
             Authentication authentication) {
@@ -105,6 +107,7 @@ public class NotificationsController {
             @ApiResponse(responseCode = "200", description = "Notifications found",
                     content = @Content(schema = @Schema(implementation = NotificationResource.class)))
     })
+    @PreAuthorize("@rumboActor.ownsProfile(authentication, #p1)")
     public ResponseEntity<List<NotificationResource>> getAllNotifications(
             @RequestParam(required = false)
             @Parameter(description = "Student unique identifier; when present, only the notifications of that student", example = "1")
@@ -130,6 +133,7 @@ public class NotificationsController {
                     content = @Content(schema = @Schema(implementation = NotificationResource.class))),
             @ApiResponse(responseCode = "404", description = "Notification not found")
     })
+    @PreAuthorize("@notificationAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> getNotificationById(
             @PathVariable @Parameter(description = "Notification unique identifier", example = "1", required = true)
             Long notificationId) {
@@ -148,6 +152,7 @@ public class NotificationsController {
                     content = @Content(schema = @Schema(implementation = NotificationResource.class))),
             @ApiResponse(responseCode = "404", description = "Notification not found")
     })
+    @PreAuthorize("@notificationAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> markNotificationAsRead(
             @PathVariable @Parameter(description = "Notification unique identifier", example = "1", required = true)
             Long notificationId) {
@@ -161,6 +166,7 @@ public class NotificationsController {
             @ApiResponse(responseCode = "200", description = "Notification deleted"),
             @ApiResponse(responseCode = "404", description = "Notification not found")
     })
+    @PreAuthorize("@notificationAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> deleteNotification(
             @PathVariable @Parameter(description = "Notification unique identifier", example = "1", required = true)
             Long notificationId) {

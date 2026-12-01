@@ -19,12 +19,21 @@ public class RouteResourceFromEntityAssembler {
      * @return The {@link RouteResource} resource.
      */
     public static RouteResource toResourceFromEntity(Route entity) {
+        return toResourceFromEntity(entity, id -> true, false);
+    }
+
+    public static RouteResource toResourceFromEntity(
+            Route entity,
+            java.util.function.Predicate<Long> visibleStudent,
+            boolean hideEmptyStops) {
         var stops = entity.getStops().stream()
                 .map(stop -> new RouteStopResource(stop.getId(), stop.getAddress(), stop.getPosition(),
                         entity.getAssignments().stream()
                                 .filter(assignment -> Objects.equals(assignment.getStopId(), stop.getId()))
                                 .map(RouteAssignment::getStudentIdValue)
+                                .filter(visibleStudent)
                                 .toList()))
+                .filter(stop -> !hideEmptyStops || !stop.studentIds().isEmpty())
                 .toList();
         var schedule = entity.getSchedule().stream()
                 .map(row -> new RouteScheduleResource(row.dayOfWeek(), row.departureTime().toString()))

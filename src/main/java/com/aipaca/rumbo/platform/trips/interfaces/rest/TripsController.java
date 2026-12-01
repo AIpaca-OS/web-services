@@ -27,6 +27,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import com.aipaca.rumbo.platform.trips.infrastructure.security.TripAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -44,6 +47,7 @@ import java.util.List;
 public class TripsController {
     private final TripCommandService tripCommandService;
     private final TripQueryService tripQueryService;
+    private final TripAccess tripAccess;
 
     /**
      * Constructor
@@ -51,9 +55,10 @@ public class TripsController {
      * @param tripCommandService The {@link TripCommandService} instance
      * @param tripQueryService   The {@link TripQueryService} instance
      */
-    public TripsController(TripCommandService tripCommandService, TripQueryService tripQueryService) {
+    public TripsController(TripCommandService tripCommandService, TripQueryService tripQueryService, TripAccess tripAccess) {
         this.tripCommandService = tripCommandService;
         this.tripQueryService = tripQueryService;
+        this.tripAccess = tripAccess;
     }
 
     /**
@@ -70,6 +75,7 @@ public class TripsController {
             @ApiResponse(responseCode = "400", description = "Invalid input data"),
             @ApiResponse(responseCode = "409", description = "Trip already scheduled for the route and date")
     })
+    @PreAuthorize("hasRole('DRIVER') and @rumboActor.ownsDriver(authentication, #p0.driverProfileId())")
     public ResponseEntity<?> planTrip(@Valid @RequestBody PlanTripResource resource) {
         var command = PlanTripCommandFromResourceAssembler.toCommandFromResource(resource);
         var result = tripCommandService.handle(command)
@@ -94,9 +100,10 @@ public class TripsController {
                     content = @Content(schema = @Schema(implementation = TripResource.class))),
             @ApiResponse(responseCode = "400", description = "Neither routeId nor driverProfileId was given")
     })
+    @PreAuthorize("hasAnyRole('DRIVER','TUTOR')")
     public ResponseEntity<?> getTrips(
             @RequestParam(required = false) @Parameter(description = "Route unique identifier", example = "1") Long routeId,
-            @RequestParam(required = false) @Parameter(description = "Driver profile unique identifier", example = "2") Long driverProfileId) {
+            @RequestParam(required = false) @Parameter(description = "Driver profile unique identifier", example = "2") Long driverProfileId, Authentication authentication) {
         if (routeId == null && driverProfileId == null) {
             var error = ApplicationError.validationError("Trip", "routeId or driverProfileId is required");
             return ProblemDetailFromApplicationErrorAssembler.toResponseFromApplicationError(error);
@@ -104,7 +111,7 @@ public class TripsController {
         var trips = routeId != null
                 ? tripQueryService.handle(new GetAllTripsByRouteIdQuery(routeId))
                 : tripQueryService.handle(new GetAllTripsByDriverProfileIdQuery(driverProfileId));
-        return ResponseEntity.ok(trips.stream().map(TripResourceFromEntityAssembler::toResourceFromEntity).toList());
+        return ResponseEntity.ok(trips.stream().filter(trip -> tripAccess.canRead(authentication, trip)).map(trip -> TripResourceFromEntityAssembler.toResourceFromEntity(trip, id -> tripAccess.canSeePassenger(authentication, trip, id))).toList());
     }
 
     /**
@@ -120,14 +127,15 @@ public class TripsController {
                     content = @Content(schema = @Schema(implementation = TripResource.class))),
             @ApiResponse(responseCode = "404", description = "Trip not found")
     })
+    @PreAuthorize("@tripAccess.canReadById(authentication, #p0)")
     public ResponseEntity<?> getTripById(
-            @PathVariable @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId) {
+            @PathVariable @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId, Authentication authentication) {
         var trip = tripQueryService.handle(new GetTripByIdQuery(tripId));
         if (trip.isEmpty()) {
             var error = ApplicationError.notFound("Trip", tripId.toString());
             return ProblemDetailFromApplicationErrorAssembler.toResponseFromApplicationError(error);
         }
-        return ResponseEntity.ok(TripResourceFromEntityAssembler.toResourceFromEntity(trip.get()));
+        return ResponseEntity.ok(TripResourceFromEntityAssembler.toResourceFromEntity(trip.get(), id -> tripAccess.canSeePassenger(authentication, trip.get(), id)));
     }
 
     @PatchMapping("/{tripId}/start")
@@ -138,6 +146,7 @@ public class TripsController {
             @ApiResponse(responseCode = "404", description = "Trip not found"),
             @ApiResponse(responseCode = "422", description = "Trip cannot be started")
     })
+    @PreAuthorize("hasRole('DRIVER') and @tripAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> startTrip(
             @PathVariable @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId) {
         return toTripResponse(tripCommandService.handle(new StartTripCommand(tripId)));
@@ -152,6 +161,7 @@ public class TripsController {
             @ApiResponse(responseCode = "404", description = "Trip not found"),
             @ApiResponse(responseCode = "422", description = "Absence not allowed")
     })
+    @PreAuthorize("hasRole('DRIVER') and @tripAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> markStudentAbsence(
             @PathVariable @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId,
             @Valid @RequestBody MarkStudentAbsenceResource resource) {
@@ -167,6 +177,7 @@ public class TripsController {
             @ApiResponse(responseCode = "404", description = "Trip not found"),
             @ApiResponse(responseCode = "422", description = "Stop cannot be served")
     })
+    @PreAuthorize("hasRole('DRIVER') and @tripAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> serveTripStop(
             @PathVariable @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId,
             @PathVariable @Parameter(description = "Stop unique identifier", example = "1", required = true) Long stopId) {
@@ -181,6 +192,7 @@ public class TripsController {
             @ApiResponse(responseCode = "404", description = "Trip not found"),
             @ApiResponse(responseCode = "422", description = "Arrival cannot be confirmed")
     })
+    @PreAuthorize("hasRole('DRIVER') and @tripAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> confirmStudentArrival(
             @PathVariable @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId,
             @PathVariable @Parameter(description = "Student unique identifier", example = "1", required = true) Long studentId) {
@@ -196,6 +208,7 @@ public class TripsController {
             @ApiResponse(responseCode = "404", description = "Trip not found"),
             @ApiResponse(responseCode = "422", description = "Trip cannot be cancelled")
     })
+    @PreAuthorize("hasRole('DRIVER') and @tripAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> cancelTrip(
             @PathVariable @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId,
             @Valid @RequestBody CancelTripResource resource) {
@@ -211,6 +224,7 @@ public class TripsController {
             @ApiResponse(responseCode = "404", description = "Trip not found"),
             @ApiResponse(responseCode = "422", description = "Trip is not in progress")
     })
+    @PreAuthorize("hasRole('DRIVER') and @tripAccess.isOwner(authentication, #p0)")
     public ResponseEntity<?> completeTrip(
             @PathVariable @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId) {
         return toTripResponse(tripCommandService.handle(new CompleteTripCommand(tripId)));

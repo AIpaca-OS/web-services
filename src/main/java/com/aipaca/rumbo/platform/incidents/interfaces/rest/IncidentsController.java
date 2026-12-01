@@ -19,6 +19,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import com.aipaca.rumbo.platform.incidents.infrastructure.security.IncidentAuthorization;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -36,6 +39,7 @@ import java.util.List;
 public class IncidentsController {
     private final IncidentCommandService incidentCommandService;
     private final IncidentQueryService incidentQueryService;
+    private final IncidentAuthorization incidentAuthorization;
 
     /**
      * Constructor
@@ -44,9 +48,10 @@ public class IncidentsController {
      * @param incidentQueryService   The {@link IncidentQueryService} instance
      */
     public IncidentsController(IncidentCommandService incidentCommandService,
-                               IncidentQueryService incidentQueryService) {
+                               IncidentQueryService incidentQueryService, IncidentAuthorization incidentAuthorization) {
         this.incidentCommandService = incidentCommandService;
         this.incidentQueryService = incidentQueryService;
+        this.incidentAuthorization = incidentAuthorization;
     }
 
     /**
@@ -62,6 +67,7 @@ public class IncidentsController {
                     content = @Content(schema = @Schema(implementation = IncidentResource.class))),
             @ApiResponse(responseCode = "400", description = "Invalid input data")
     })
+    @PreAuthorize("@incidentAuthorization.canReport(authentication, #p0.tripId(), #p0.reportedByProfileId(), #p0.studentId())")
     public ResponseEntity<?> reportIncident(@Valid @RequestBody ReportIncidentResource resource) {
         var command = ReportIncidentCommandFromResourceAssembler.toCommandFromResource(resource);
         return toIncidentResponse(incidentCommandService.handle(command), HttpStatus.CREATED);
@@ -79,10 +85,11 @@ public class IncidentsController {
             @ApiResponse(responseCode = "200", description = "Incidents found",
                     content = @Content(schema = @Schema(implementation = IncidentResource.class)))
     })
+    @PreAuthorize("@incidentAuthorization.canReadTrip(authentication, #p0)")
     public ResponseEntity<List<IncidentResource>> getIncidentsByTripId(
-            @RequestParam @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId) {
+            @RequestParam @Parameter(description = "Trip unique identifier", example = "1", required = true) Long tripId, Authentication authentication) {
         var incidents = incidentQueryService.handle(new GetAllIncidentsByTripIdQuery(tripId));
-        return ResponseEntity.ok(incidents.stream().map(IncidentResourceFromEntityAssembler::toResourceFromEntity).toList());
+        return ResponseEntity.ok(incidents.stream().filter(incident -> incidentAuthorization.canReadIncident(authentication, incident)).map(IncidentResourceFromEntityAssembler::toResourceFromEntity).toList());
     }
 
     /**
@@ -98,6 +105,7 @@ public class IncidentsController {
                     content = @Content(schema = @Schema(implementation = IncidentResource.class))),
             @ApiResponse(responseCode = "404", description = "Incident not found")
     })
+    @PreAuthorize("@incidentAuthorization.canReadIncidentById(authentication, #p0)")
     public ResponseEntity<?> getIncidentById(
             @PathVariable @Parameter(description = "Incident unique identifier", example = "1", required = true)
             Long incidentId) {
@@ -125,6 +133,7 @@ public class IncidentsController {
             @ApiResponse(responseCode = "404", description = "Incident not found"),
             @ApiResponse(responseCode = "422", description = "Incident already resolved")
     })
+    @PreAuthorize("@incidentAuthorization.ownsIncident(authentication, #p0)")
     public ResponseEntity<?> updateIncident(
             @PathVariable @Parameter(description = "Incident unique identifier", example = "1", required = true)
             Long incidentId,
@@ -149,6 +158,7 @@ public class IncidentsController {
             @ApiResponse(responseCode = "404", description = "Incident not found"),
             @ApiResponse(responseCode = "422", description = "Incident already resolved")
     })
+    @PreAuthorize("@incidentAuthorization.ownsIncident(authentication, #p0)")
     public ResponseEntity<?> resolveIncident(
             @PathVariable @Parameter(description = "Incident unique identifier", example = "1", required = true)
             Long incidentId,
@@ -173,6 +183,7 @@ public class IncidentsController {
             @ApiResponse(responseCode = "404", description = "Incident not found"),
             @ApiResponse(responseCode = "422", description = "The tutor already acknowledged the incident")
     })
+    @PreAuthorize("@incidentAuthorization.canAcknowledge(authentication, #p0, #p1.tutorProfileId())")
     public ResponseEntity<?> acknowledgeIncident(
             @PathVariable @Parameter(description = "Incident unique identifier", example = "1", required = true)
             Long incidentId,

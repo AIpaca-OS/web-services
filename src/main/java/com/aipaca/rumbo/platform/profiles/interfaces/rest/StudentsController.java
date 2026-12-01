@@ -23,6 +23,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -66,6 +67,7 @@ public class StudentsController {
             @ApiResponse(responseCode = "400", description = "Invalid input data or tutor profile"),
             @ApiResponse(responseCode = "404", description = "Student or tutor not found")
     })
+    @PreAuthorize("hasRole('TUTOR') and @rumboActor.ownsProfile(authentication, #p0.tutorProfileId())")
     public ResponseEntity<?> registerStudent(@Valid @RequestBody CreateStudentResource resource) {
         var registerStudentCommand = RegisterStudentCommandFromResourceAssembler.toCommandFromResource(resource);
         return toStudentResponse(studentCommandService.handle(registerStudentCommand), HttpStatus.CREATED);
@@ -83,6 +85,7 @@ public class StudentsController {
             @ApiResponse(responseCode = "200", description = "Students found",
                     content = @Content(schema = @Schema(implementation = StudentResource.class)))
     })
+    @PreAuthorize("hasRole('TUTOR') and @rumboActor.ownsProfile(authentication, #p0)")
     public ResponseEntity<List<StudentResource>> getStudentsByTutorProfileId(
             @RequestParam @Parameter(description = "Tutor profile unique identifier", example = "1", required = true)
             Long tutorProfileId) {
@@ -103,6 +106,7 @@ public class StudentsController {
                     content = @Content(schema = @Schema(implementation = StudentResource.class))),
             @ApiResponse(responseCode = "404", description = "Student not found")
     })
+    @PreAuthorize("@studentAccess.canRead(authentication, #p0)")
     public ResponseEntity<?> getStudentById(
             @PathVariable @Parameter(description = "Student unique identifier", example = "1", required = true)
             Long studentId) {
@@ -130,6 +134,7 @@ public class StudentsController {
             @ApiResponse(responseCode = "404", description = "Student not found"),
             @ApiResponse(responseCode = "422", description = "The student is inactive or anonymized")
     })
+    @PreAuthorize("hasRole('TUTOR') and @studentAccess.isTutor(authentication, #p0)")
     public ResponseEntity<?> updateStudent(
             @PathVariable @Parameter(description = "Student unique identifier", example = "1", required = true)
             Long studentId,
@@ -150,6 +155,7 @@ public class StudentsController {
             @ApiResponse(responseCode = "200", description = "Tutor authorizations found",
                     content = @Content(schema = @Schema(implementation = TutorStudentRelationshipResource.class)))
     })
+    @PreAuthorize("hasRole('TUTOR') and @studentAccess.isTutor(authentication, #p0)")
     public ResponseEntity<List<TutorStudentRelationshipResource>> getStudentTutors(
             @PathVariable @Parameter(description = "Student unique identifier", example = "1", required = true)
             Long studentId) {
@@ -174,6 +180,7 @@ public class StudentsController {
             @ApiResponse(responseCode = "404", description = "Student not found"),
             @ApiResponse(responseCode = "422", description = "The authorizer is not authorized or the tutor already is")
     })
+    @PreAuthorize("hasRole('TUTOR') and @studentAccess.isTutor(authentication, #p0) and @rumboActor.ownsProfile(authentication, #p1.authorizedByProfileId())")
     public ResponseEntity<?> authorizeTutor(
             @PathVariable @Parameter(description = "Student unique identifier", example = "1", required = true)
             Long studentId,
@@ -204,6 +211,7 @@ public class StudentsController {
             @ApiResponse(responseCode = "404", description = "Student not found"),
             @ApiResponse(responseCode = "422", description = "The revocation is not allowed")
     })
+    @PreAuthorize("hasRole('TUTOR') and @studentAccess.isTutor(authentication, #p0) and @rumboActor.ownsProfile(authentication, #p2)")
     public ResponseEntity<?> revokeTutor(
             @PathVariable @Parameter(description = "Student unique identifier", example = "1", required = true)
             Long studentId,

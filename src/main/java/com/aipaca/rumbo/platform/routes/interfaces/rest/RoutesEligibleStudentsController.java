@@ -1,55 +1,42 @@
-
 package com.aipaca.rumbo.platform.routes.interfaces.rest;
 
+import com.aipaca.rumbo.platform.shared.application.acl.EligibleStudentCatalog;
+import com.aipaca.rumbo.platform.shared.infrastructure.security.JourneyVisibility;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import java.util.List;
 
 @RestController("platformRoutesEligibleStudentsController")
-@CrossOrigin(origins = "${app.cors.allowed-origins:*}")
-@RequestMapping(
-        value = "/api/v1/routes",
-        produces = MediaType.APPLICATION_JSON_VALUE
-)
-@Tag(
-        name = "Routes",
-        description = "School route planning endpoints"
-)
+@RequestMapping("/api/v1/routes")
+@Tag(name = "Routes", description = "School route planning endpoints")
 public class RoutesEligibleStudentsController {
 
+    private final EligibleStudentCatalog catalog;
+    private final JourneyVisibility visibility;
+
+    public RoutesEligibleStudentsController(
+            EligibleStudentCatalog catalog,
+            JourneyVisibility visibility) {
+        this.catalog = catalog;
+        this.visibility = visibility;
+    }
+
     @GetMapping("/eligible-students")
-    @Operation(
-            summary = "Get eligible students",
-            description = "Requires authenticated Profiles and IAM integration."
-    )
-    @ApiResponse(
-            responseCode = "503",
-            description = "Student authorization service not available"
-    )
-    public ResponseEntity<ProblemDetail> getEligibleStudents() {
+    @PreAuthorize("hasRole('DRIVER')")
+    @Operation(summary = "Get students eligible for the authenticated driver")
+    public ResponseEntity<List<EligibleStudentCatalog.StudentSummary>>
+            getEligibleStudents(Authentication authentication) {
 
-        var problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "El catalogo de estudiantes requiere " +
-                        "la integracion de Profiles e IAM/JWT."
-        );
+        var driverId = visibility.driverId(authentication)
+                .orElseThrow(() ->
+                        new AccessDeniedException("Driver profile required"));
 
-        problem.setTitle(
-                "Catalogo de estudiantes no disponible"
-        );
-
-        return ResponseEntity
-                .status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(problem);
+        return ResponseEntity.ok(catalog.findByDriverId(driverId));
     }
 }
