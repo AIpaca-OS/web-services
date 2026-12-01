@@ -4,6 +4,7 @@ import com.aipaca.rumbo.platform.routes.domain.model.commands.CreateRouteCommand
 import com.aipaca.rumbo.platform.routes.domain.model.entities.RouteAssignment;
 import com.aipaca.rumbo.platform.routes.domain.model.entities.RouteStop;
 import com.aipaca.rumbo.platform.routes.domain.model.valueobjects.*;
+import com.aipaca.rumbo.platform.shared.domain.model.events.RoutePublishedEvent;
 import org.junit.jupiter.api.Test;
 
 import java.time.DayOfWeek;
@@ -91,6 +92,14 @@ class RouteTests {
         var route = persistedRoute(1L, true, List.of(new RouteAssignment(1L, 10L, new StudentId(5L))));
         route.publish();
         assertTrue(route.isPublished());
+        assertEquals(1, route.domainEvents().size());
+
+        var event = assertInstanceOf(
+                RoutePublishedEvent.class,
+                route.domainEvents().iterator().next());
+
+        assertEquals(1L, event.routeId());
+        assertEquals(List.of(5L), event.studentIds());
         assertThrows(IllegalArgumentException.class, route::publish);
     }
 

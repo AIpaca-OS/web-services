@@ -5,6 +5,7 @@ import com.aipaca.rumbo.platform.routes.domain.model.entities.RouteAssignment;
 import com.aipaca.rumbo.platform.routes.domain.model.entities.RouteStop;
 import com.aipaca.rumbo.platform.routes.domain.model.valueobjects.*;
 import com.aipaca.rumbo.platform.shared.domain.model.aggregates.AbstractDomainAggregateRoot;
+import com.aipaca.rumbo.platform.shared.domain.model.events.RoutePublishedEvent;
 import lombok.Getter;
 
 import java.time.DayOfWeek;
@@ -168,12 +169,29 @@ public class Route extends AbstractDomainAggregateRoot<Route> {
      * Publishes the route. It requires stops, a confirmed schedule, a vehicle and at least one student.
      */
     public void publish() {
-        if (isPublished()) throw new IllegalArgumentException("Route has already been published");
-        if (stops.isEmpty() || !scheduleConfirmed || schedule.isEmpty() || assignments.isEmpty())
-            throw new IllegalArgumentException("Publishing requires stops, confirmed schedule and an assigned student");
+        if (isPublished())
+            throw new IllegalArgumentException(
+                    "Route has already been published");
+
+        if (stops.isEmpty() || !scheduleConfirmed
+                || schedule.isEmpty() || assignments.isEmpty())
+            throw new IllegalArgumentException(
+                    "Publishing requires stops, confirmed schedule and an assigned student");
+
         if (vehicleId == null)
-            throw new IllegalArgumentException("Publishing requires a vehicle");
+            throw new IllegalArgumentException(
+                    "Publishing requires a vehicle");
+
         status = RouteStatus.PUBLISHED;
+
+        registerDomainEvent(new RoutePublishedEvent(
+                id,
+                name,
+                assignments.stream()
+                        .map(RouteAssignment::getStudentIdValue)
+                        .distinct()
+                        .toList()
+        ));
     }
 
     public boolean isPublished() {
