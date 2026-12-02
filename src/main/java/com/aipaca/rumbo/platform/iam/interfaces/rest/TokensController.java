@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -47,6 +48,7 @@ public class TokensController {
      * @return the authenticated user resource with JWT token.
      */
     @PostMapping
+    @SecurityRequirements
     @Operation(
         summary = "Create authentication token (Sign-in)",
         description = "Authenticates a user with provided credentials and returns a JWT token for subsequent requests."
